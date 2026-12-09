@@ -28,6 +28,12 @@ export interface Balance {
   period_start: string;
   period_end: string | null;
   accrual_per_month: number | null;
+  /** Annual only: what they had when this year began (or on the opening date, if that is this year). */
+  carried_over: number | null;
+  /** Annual only: months of this year counted so far, the current one included. */
+  months_credited: number | null;
+  /** Annual only: directors' adjustments this year. */
+  adjusted: number | null;
 }
 
 export interface LeaveRow {

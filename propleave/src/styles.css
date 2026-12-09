@@ -1456,3 +1456,14 @@ div.row {
   border-radius: 8px;
   border: 1px solid var(--line, #e2e8f0);
 }
+
+.annual-sum {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.annual-sum strong {
+  color: var(--text);
+}

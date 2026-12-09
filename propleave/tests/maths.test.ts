@@ -31,12 +31,15 @@ interface Balance {
   credited: string;
   period_start: string;
   period_end: string | null;
+  carried_over: string | null;
+  months_credited: number | null;
+  adjusted: string | null;
 }
 
 async function balances(userId: string, onDate: string) {
   const rows = await sql<Balance>(
     `select leave_type, available::text, pending::text, taken::text, credited::text,
-            period_start::text, period_end::text
+            period_start::text, period_end::text, carried_over::text, months_credited, adjusted::text
        from private.balances($1, $2)`,
     [userId, onDate],
   );
@@ -144,6 +147,61 @@ describe("balances", () => {
     expect(b.pending).toBe("2.0");
   });
 
+  it("gives 1.25 days for every month of the current year and carries the rest over", async () => {
+    const u = await makeUser("Calendar Year", {
+      start_date: "2020-01-06",
+      opening_date: "2025-12-31",
+      opening_annual: 3,
+    });
+    await sql(
+      `insert into public.leave_requests (user_id, leave_type, start_date, end_date, days, status)
+       values ($1, 'annual', '2026-04-06', '2026-04-10', 5, 'approved'),
+              ($1, 'annual', '2027-01-04', '2027-01-05', 2, 'approved')`,
+      [u.id],
+    );
+    // December: 12 months x 1.25 = 15, plus 3 carried over, less 5 taken and 2 booked for January.
+    const dec = (await balances(u.id, "2026-12-09")).annual;
+    expect(dec.months_credited).toBe(12);
+    expect(dec.credited).toBe("15.00");
+    expect(dec.carried_over).toBe("3.00");
+    expect(dec.taken).toBe("7.0");
+    expect(dec.available).toBe("11.00");
+    expect(dec.period_start).toBe("2026-01-01");
+    expect(dec.period_end).toBe("2026-12-31");
+
+    // March: 2026's 13 unused days carry over; January to March 2027 is 3.75.
+    const mar = (await balances(u.id, "2027-03-15")).annual;
+    expect(mar.carried_over).toBe("13.00");
+    expect(mar.months_credited).toBe(3);
+    expect(mar.credited).toBe("3.75");
+    expect(mar.taken).toBe("2.0");
+    expect(mar.available).toBe("14.75");
+
+    // The month's days come on the 1st.
+    expect((await balances(u.id, "2027-02-28")).annual.months_credited).toBe(2);
+    expect((await balances(u.id, "2027-03-01")).annual.months_credited).toBe(3);
+  });
+
+  it("starts this year's months after an opening balance from this year", async () => {
+    const u = await makeUser("Mid Year Opening", {
+      start_date: "2019-02-04",
+      opening_date: "2026-06-15",
+      opening_annual: 4,
+    });
+    await sql(
+      `insert into public.leave_adjustments (user_id, leave_type, days, reason, effective_date)
+       values ($1, 'annual', 1, 'Worked a public holiday', '2026-09-24')`,
+      [u.id],
+    );
+    // 4 on 15 June, then July to December: 6 x 1.25 = 7.5, plus 1 adjusted.
+    const b = (await balances(u.id, "2026-12-09")).annual;
+    expect(b.period_start).toBe("2026-06-15");
+    expect(b.carried_over).toBe("4.00");
+    expect(b.months_credited).toBe(6);
+    expect(b.adjusted).toBe("1.00");
+    expect(b.available).toBe("12.50");
+  });
+
   it("uses the opening balance for the current sick and family cycles only", async () => {
     const u = await makeUser("Cycle Opening", {
       start_date: "2020-01-06",
@@ -194,12 +252,13 @@ describe("balances", () => {
     expect(now.sick.available).toBe("1");
     // No family responsibility leave in the first 4 months.
     expect(now.family.available).toBe("0");
-    // One whole month of annual leave.
-    expect(now.annual.available).toBe("1.25");
+    // Annual leave for November (their first month) and December.
+    expect(now.annual.available).toBe("2.50");
 
     const later = await balances(u.id, "2027-05-03");
     expect(later.sick.available).toBe("30.00");
     expect(later.family.available).toBe("3.00");
-    expect(later.annual.available).toBe("7.50");
+    // 2.5 carried over from 2026, plus January to May 2027.
+    expect(later.annual.available).toBe("8.75");
   });
 });

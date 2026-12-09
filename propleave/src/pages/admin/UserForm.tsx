@@ -287,8 +287,9 @@ export function UserForm() {
                   </label>
                 </div>
                 <p className="hint">
-                  Days they have left on that date. Annual leave keeps building up from then. Leave family responsibility
-                  or sick empty if they have the full amount for their current cycle.
+                  Days they have left at the end of that date. From the next month, annual leave grows on the 1st of every
+                  month (1.25 days for 15 a year). Leave family responsibility or sick empty if they have the full amount
+                  for their current cycle.
                 </p>
               </div>
             ) : null}

@@ -23,7 +23,7 @@ All rules (balances, half days, overlaps, who may see and approve what) live in 
 
 ### The leave rules (BCEA)
 
-- **Annual**: each person has their own days a year (15 by default, the legal minimum for a 5-day week). The days build up monthly (15 a year = 1.25 a month) from their start date, or from the "balances as at" date if they were already working here. Unused days carry over.
+- **Annual**: worked out per calendar year. Each person gets their days a year ÷ 12 for every month of the year so far, this month included: with 15 a year (the default, and the legal minimum for a 5-day week) that is 1.25 days a month, so 15 by December. The month's days are added on the 1st, or on the start date in someone's first month. Unused days carry over into the next year and are shown separately. For people who already worked here, the year starts from the balance entered for them.
 - **Family responsibility**: 3 days per year of employment, counted from the start date, and only once someone has worked here for 4 months. A reason is required.
 - **Sick**: 30 days per 3-year cycle from the start date. In the first 6 months it is 1 day for every 26 days worked.
 - Only working days count. That is Monday to Friday by default and can be changed in Settings. South African public holidays, including Sunday-to-Monday moves, are skipped automatically. Once-off holidays, such as election days, are added in Settings.

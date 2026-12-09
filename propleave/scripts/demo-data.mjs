@@ -36,14 +36,16 @@ async function workingDay(from, step) {
   }
 }
 
+// carried: annual leave left over from last year (as at 31 December). earlier:
+// annual leave taken earlier this year, as [days before today, working days].
 const people = [
   { email: "admin@demo.local", full_name: "Sam Admin", role: "admin", has_leave: false },
-  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director" },
-  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director" },
-  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", opening_annual: 11.5, opening_sick: 26 },
-  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", opening_annual: 4, opening_family: 2 },
-  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", opening_annual: 16.25 },
-  { email: "sipho@demo.local", full_name: "Sipho Nkosi", job_title: "Technician", start_date: "2026-08-03" },
+  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", carried: 3, earlier: [[160, 5]] },
+  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", carried: 1, earlier: [[65, 5]] },
+  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", carried: 2, opening_sick: 26, earlier: [[240, 4]] },
+  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", carried: 0.5, opening_family: 2, earlier: [[150, 5], [75, 1]] },
+  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", carried: 4.25, earlier: [[280, 5]] },
+  { email: "sipho@demo.local", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
 ];
 
 const ids = {};
@@ -56,7 +58,7 @@ for (const p of people) {
   } else {
     const { data, error } = await admin.auth.admin.createUser({ email: p.email, password: PASSWORD, email_confirm: true });
     if (error) throw error;
-    const start = p.start_date ?? "2021-03-01";
+    const start = p.started_days_ago ? await workingDay(addDays(today, -p.started_days_ago), 1) : "2021-03-01";
     const { error: profileError } = await admin.from("profiles").insert({
       id: data.user.id,
       email: p.email,
@@ -65,8 +67,8 @@ for (const p of people) {
       job_title: p.job_title ?? null,
       has_leave: p.has_leave ?? true,
       start_date: start,
-      opening_date: p.start_date ? start : addDays(today, -40),
-      opening_annual: p.opening_annual ?? 0,
+      opening_date: p.carried !== undefined ? addDays(`${today.slice(0, 4)}-01-01`, -1) : start,
+      opening_annual: p.carried ?? 0,
       opening_family: p.opening_family ?? null,
       opening_sick: p.opening_sick ?? null,
     });
@@ -83,6 +85,30 @@ const { count } = await admin.from("leave_requests").select("id", { count: "exac
 if (count) {
   console.log("Leave already added; done.");
   process.exit(0);
+}
+
+// Annual leave taken earlier this year, approved at the time.
+for (const p of people) {
+  for (const [daysAgo, length] of p.earlier ?? []) {
+    const first = await workingDay(addDays(today, -daysAgo), 1);
+    let last = first;
+    for (let n = 1; n < length; n++) last = await workingDay(addDays(last, 1), 1);
+    if (first < `${today.slice(0, 4)}-01-01` || last >= today) continue;
+    const { data: days, error: daysError } = await admin.rpc("count_leave_days", { p_start: first, p_end: last });
+    if (daysError) throw daysError;
+    const { error } = await admin.from("leave_requests").insert({
+      user_id: ids[p.email],
+      leave_type: "annual",
+      start_date: first,
+      end_date: last,
+      days,
+      status: "approved",
+      decided_by: ids[p.email === "thandi@demo.local" ? "pieter@demo.local" : "thandi@demo.local"],
+      decided_at: addDays(first, -14) + "T08:00:00Z",
+      created_by: ids[p.email],
+    });
+    if (error) throw error;
+  }
 }
 
 async function call(email, fn, args) {
