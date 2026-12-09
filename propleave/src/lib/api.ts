@@ -253,11 +253,13 @@ export async function removeExtraHoliday(day: string) {
 
 // --- Administrator ---------------------------------------------------------------
 
+/** Create and update take an email address or a cellphone number (the other one null). */
 export type AdminAction =
-  | ({ action: "create"; email: string; password: string } & Record<string, unknown>)
+  | ({ action: "create"; email: string | null; phone: string | null; password: string } & Record<string, unknown>)
   | ({ action: "update"; id: string } & Record<string, unknown>)
   | { action: "set_active"; id: string; active: boolean }
-  | { action: "delete"; id: string };
+  | { action: "delete"; id: string }
+  | { action: "test_sms"; phone: string };
 
 export async function adminUsers(body: AdminAction): Promise<{ id: string }> {
   const { data, error } = await supabase.functions.invoke("admin-users", { body });

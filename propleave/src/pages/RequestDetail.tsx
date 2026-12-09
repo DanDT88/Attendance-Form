@@ -8,7 +8,7 @@ import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/Layout";
 import { addAttachments, getRequest, openFile } from "../lib/api";
 import { useMe } from "../lib/auth";
-import { formatBytes, formatDate, formatDateTime, formatDays, TYPE_LABEL } from "../lib/format";
+import { formatBytes, formatDate, formatDateTime, formatDays, messagesBy, TYPE_LABEL } from "../lib/format";
 import { useLive } from "../lib/live";
 import { useToast } from "../lib/toast";
 import { useAsync } from "../lib/useAsync";
@@ -141,7 +141,7 @@ export function RequestDetail() {
         ) : r.status === "pending" && mine && me.role === "director" ? (
           <p className="muted small">Another director has to approve your own leave.</p>
         ) : r.status === "pending" && mine ? (
-          <p className="muted small">Waiting for a director. You will get an email and a notification.</p>
+          <p className="muted small">Waiting for a director. You will get an {messagesBy(me)} and a notification.</p>
         ) : null}
       </div>
 

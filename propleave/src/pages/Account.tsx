@@ -3,7 +3,7 @@ import { InfoNote, Section } from "../components/Bits";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/Layout";
 import { useAuth, useMe } from "../lib/auth";
-import { ROLE_LABEL } from "../lib/format";
+import { contactLabel, ROLE_LABEL } from "../lib/format";
 import { disablePush, enablePush, isIos, pushState, type PushState } from "../lib/push";
 import { supabase } from "../lib/supabase";
 import { useToast } from "../lib/toast";
@@ -12,10 +12,10 @@ const PUSH_TEXT: Record<PushState, string> = {
   on: "This device gets a notification when something happens to your leave.",
   off: "Get a notification on this device when a request comes in or is decided.",
   denied: "Notifications are blocked for Prop Leave in this browser's settings. Allow them there, then come back.",
-  unsupported: "This browser cannot show notifications. You will still get emails.",
-  "not-configured": "Notifications have not been set up for this app yet. You will still get emails.",
+  unsupported: "This browser cannot show notifications. You will still get your messages.",
+  "not-configured": "Notifications have not been set up for this app yet. You will still get your messages.",
   "ios-install": "",
-  demo: "In the live app, this turns on notifications on this phone or laptop. They are switched off in the demo; emails are too.",
+  demo: "In the live app, this turns on notifications on this phone or laptop. They are switched off in the demo; emails and SMS messages are too.",
 };
 
 export function Account() {
@@ -74,7 +74,7 @@ export function Account() {
         </div>
         <div>
           <div className="profile-name">{me.full_name}</div>
-          <div className="muted">{me.email}</div>
+          <div className="muted">{contactLabel(me)}</div>
           <div className="muted small">
             {ROLE_LABEL[me.role]}
             {me.job_title ? ` · ${me.job_title}` : ""}

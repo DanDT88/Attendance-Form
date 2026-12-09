@@ -2,7 +2,7 @@
 // (start it first with `npx supabase start`):
 //   .env.local               the web app's Supabase address and keys
 //   supabase/functions/.env  the edge functions' secrets, with a fresh VAPID
-//                            key pair and email sent to a local test server
+//                            key pair, and email and SMS sent to a local test server
 // Both files are ignored by git. Run: node scripts/local-env.mjs
 
 import { execSync } from "node:child_process";
@@ -23,10 +23,13 @@ const vapidPublic = b64url(ecdh.getPublicKey());
 const functionsEnv = `# Local only. Made by scripts/local-env.mjs.
 NOTIFY_SECRET=local-notify-secret
 APP_URL=http://127.0.0.1:5173
-# The tests run a fake Resend and push service on the host, port 54399.
+# The tests run a fake Resend, BulkSMS and push service on the host, port 54399.
 RESEND_API_KEY=re_local_test
 RESEND_API_URL=http://host.docker.internal:54399/resend
 EMAIL_FROM=Prop Leave <leave@example.com>
+BULKSMS_TOKEN_ID=local-token
+BULKSMS_TOKEN_SECRET=local-secret
+BULKSMS_API_URL=http://host.docker.internal:54399/bulksms/v1
 VAPID_PUBLIC_KEY=${vapidPublic}
 VAPID_PRIVATE_KEY=${b64url(ecdh.getPrivateKey())}
 VAPID_SUBJECT=mailto:leave@example.com

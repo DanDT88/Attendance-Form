@@ -8,6 +8,8 @@ A leave app for Propeller Centre. It runs in the phone's browser and can be adde
 
 The employee gets an email and a notification when a director decides. Directors also get an email, with the note attached, whenever sick leave is recorded.
 
+People without an email address sign in with their cellphone number instead, and get an SMS wherever others get an email.
+
 ## How it is built
 
 | Part | What | Where it runs |
@@ -18,6 +20,7 @@ The employee gets an email and a notification when a director decides. Directors
 | Email and push | Edge function `notify`, called by the database | Supabase |
 | Adding/changing people | Edge function `admin-users` | Supabase |
 | Email sending | [Resend](https://resend.com) (free plan) | Resend |
+| SMS sending, for people without email | [BulkSMS](https://www.bulksms.com) or [Twilio](https://www.twilio.com) (pay per SMS) | BulkSMS or Twilio |
 
 All rules (balances, half days, overlaps, who may see and approve what) live in the database, so nobody can get around them from the browser. Every table has row-level security. Employees only see their own leave. Directors see everyone's. Sick notes are kept in a private storage bucket.
 
@@ -67,6 +70,15 @@ npx supabase functions deploy admin-users notify --no-verify-jwt
 1. In Resend, add and verify your company's email domain (it gives you DNS records to add).
 2. Create an API key.
 
+### 2b. SMS (only if someone has no email address)
+
+Skip this if everyone has an email address. People who sign in with a cellphone number get their messages by SMS, and each SMS costs money (bought as credits). A message is kept to at most two SMS.
+
+- **BulkSMS** (South African, pay as you go): create an account and buy credits, then under **Settings > API Tokens** create a token. Store it with `npx supabase secrets set BULKSMS_TOKEN_ID=... BULKSMS_TOKEN_SECRET=...`. Messages come from BulkSMS's own number unless you also set `SMS_FROM` to a sender ID you have registered with them.
+- **Twilio**: store `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `SMS_FROM` (your Twilio number, or a Messaging Service SID that starts with `MG`).
+
+Once the app is running (step 5), check it under **Admin > Settings > SMS messages > Send a test SMS**. If the provider refuses, the message shows what it said.
+
 ### 3. Secrets
 
 ```bash
@@ -102,7 +114,7 @@ select private.bootstrap_admin('you@yourcompany.co.za', 'Your Name');
 ```
 
 3. Open the app, sign in, go to **Admin > Settings** and check the company name, working days and entitlements.
-4. Add the two directors and everyone else under **Admin > Add a person**. For people who already work here, tick **Already worked here before Prop Leave** and enter what they have left today. Give each person their email and password. They can change the password under **Account**.
+4. Add the two directors and everyone else under **Admin > Add a person**. For someone without an email address, choose **Signs in with: Cellphone number**. For people who already work here, tick **Already worked here before Prop Leave** and enter what they have left today. Give each person their email address or cellphone number and their password. They can change the password under **Account**.
 
 If you take leave yourself, open your own entry under Admin and tick **Takes leave**.
 
@@ -111,12 +123,13 @@ If you take leave yourself, open your own entry under Admin and tick **Takes lea
 - **Android / Chrome on a laptop**: open the web address, sign in, then go to **Account > Notifications on this device** and turn them on. Chrome offers **Install app**.
 - **iPhone (iOS 16.4 or later)**: open the address in Safari, tap **Share > Add to Home Screen**, open Prop Leave from the home screen, sign in, then turn on notifications under **Account**. Apple only allows web notifications for apps added to the home screen.
 
-Everyone gets emails either way. Push notifications are an extra.
+Everyone gets emails (or SMS messages) either way. Push notifications are an extra.
 
 ## Day to day
 
 - **Someone leaves**: Admin, open the person, **Deactivate**. They can no longer sign in and their history stays. **Delete permanently** only works for people with no leave history (for example someone added by mistake).
 - **Forgotten password**: Admin, open the person, type or generate a new password, **Save changes**.
+- **No email address, or a new number**: Admin, open the person and choose **Signs in with: Cellphone number** (or back to **Email address**). They sign in with the number, typed any usual way (`082 123 4567` or `+27 82 123 4567`).
 - **Wrong balance**: a director (or the admin) opens the person and uses **Adjust balance**. Every adjustment keeps its reason.
 - **Plans change**: an employee can withdraw a request while it waits, or cancel approved leave before it starts, from the request page. After that, a director cancels it with a reason. Either way the days go back.
 - **Free plan**: Supabase pauses free projects after a long stretch with no use, so a company using it every week should not see this. If it ever happens, press **Restore** in the Supabase dashboard.
@@ -161,7 +174,9 @@ npm test
 npm run typecheck
 ```
 
-The tests cover the leave maths, every workflow and permission rule against the real database, the Web Push encryption and the edge functions end to end, using a fake Resend and push service.
+The tests cover the leave maths, every workflow and permission rule against the real database, the Web Push encryption, cellphone numbers and SMS texts, and the edge functions end to end, using a fake Resend, BulkSMS and push service.
+
+**Cellphone sign-in.** Supabase Auth signs people in by email. Someone with only a cellphone number gets a stand-in login email made from the number (`27821234567@phone.propleave.invalid`; the `.invalid` ending can never receive mail), and the sign-in page turns a typed number into the same address (`supabase/functions/_shared/phone.ts`). The real number is in `profiles.phone`, and `profiles.email` is empty. Supabase's own phone sign-in is not used because it needs an SMS provider set up inside Supabase Auth.
 
 ### The demo build
 
@@ -169,13 +184,13 @@ The tests cover the leave maths, every workflow and permission rule against the 
 npm run build:demo
 ```
 
-This builds a self-contained copy in `dist-demo/` with made-up people that runs entirely in the browser: the real database migrations run in PGlite (Postgres compiled to WebAssembly) in place of Supabase, so the leave rules and permissions are the real ones. No email, no push and nothing leaves the browser; reloading starts over. `npm run dev:demo` runs it locally. Use it to show people the app before it is set up.
+This builds a self-contained copy in `dist-demo/` with made-up people that runs entirely in the browser: the real database migrations run in PGlite (Postgres compiled to WebAssembly) in place of Supabase, so the leave rules and permissions are the real ones. No email, no SMS, no push and nothing leaves the browser; reloading starts over. Sipho in the demo has no email address and signs in with a cellphone number. `npm run dev:demo` runs it locally. Use it to show people the app before it is set up.
 
 ### Layout
 
 ```
 supabase/migrations/   schema, leave maths, workflow, delivery, security (in that order)
-supabase/functions/    admin-users, notify, and _shared helpers (email, web push, env)
+supabase/functions/    admin-users, notify, and _shared helpers (email, SMS, phone numbers, web push, env)
 src/lib/               Supabase client, API calls, auth, push, live updates, formatting
 src/components/        layout, balances, forms, dialogs
 src/pages/             one file per screen; admin/ for the administrator

@@ -6,7 +6,7 @@ import { PageHeader } from "../components/Layout";
 import { PeriodFields } from "../components/PeriodFields";
 import { requestLeave, type Period } from "../lib/api";
 import { useMe } from "../lib/auth";
-import { addDaysIso, todayIso } from "../lib/format";
+import { addDaysIso, messagesBy, todayIso } from "../lib/format";
 import { useToast } from "../lib/toast";
 import type { Preview } from "../lib/types";
 
@@ -93,7 +93,9 @@ export function RequestLeave() {
         <button type="submit" className="button button-primary button-big" disabled={busy || !preview?.ok}>
           {busy ? "Sending…" : "Send request"}
         </button>
-        <p className="muted small center">The directors get an email and a notification, and you hear back the same way.</p>
+        <p className="muted small center">
+          The directors are told straight away. You hear back by {messagesBy(me)} and in the app.
+        </p>
       </form>
     </div>
   );

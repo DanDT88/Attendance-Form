@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/Layout";
 import {
   addExtraHoliday,
+  adminUsers,
   getSettings,
   listExtraHolidays,
   publicHolidays,
@@ -36,6 +37,8 @@ export function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [day, setDay] = useState("");
   const [name, setName] = useState("");
+  const [testPhone, setTestPhone] = useState("");
+  const [smsBusy, setSmsBusy] = useState(false);
 
   useEffect(() => {
     if (settings.data) setForm(settings.data);
@@ -60,6 +63,19 @@ export function Settings() {
       setError((err as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendTestSms(e: FormEvent) {
+    e.preventDefault();
+    setSmsBusy(true);
+    try {
+      await adminUsers({ action: "test_sms", phone: testPhone });
+      toast("Test SMS sent. Check the phone.");
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setSmsBusy(false);
     }
   }
 
@@ -131,6 +147,29 @@ export function Settings() {
           {busy ? "Saving…" : "Save settings"}
         </button>
       </form>
+
+      <Section title="SMS messages">
+        <p className="muted small">
+          People who sign in with a cellphone number get their messages by SMS. Send a test to check that SMS works. If it
+          says SMS has not been set up, add the SMS provider's details to Supabase (see the setup guide).
+        </p>
+        <form className="form card" onSubmit={sendTestSms}>
+          <label className="field">
+            <span>Cellphone number</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              required
+              placeholder="082 123 4567"
+              value={testPhone}
+              onChange={(e) => setTestPhone(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="button button-secondary" disabled={smsBusy}>
+            {smsBusy ? "Sending…" : "Send a test SMS"}
+          </button>
+        </form>
+      </Section>
 
       <Section title="Extra public holidays">
         <p className="muted small">

@@ -1,10 +1,13 @@
 // The demo's made-up people and leave (the same as scripts/demo-data.mjs),
 // with dates worked out from today so the demo always looks current.
 
+import { phoneLoginEmail } from "../../supabase/functions/_shared/phone.ts";
 import { asUser, callFunction, type Db } from "./db";
 
 export interface DemoAccount {
+  /** The login email (a stand-in one for people who sign in with a cellphone number). */
   email: string;
+  phone: string | null;
   password: string;
   full_name: string;
   role: "admin" | "director" | "user";
@@ -14,7 +17,8 @@ export interface DemoAccount {
 const PASSWORD = "demo-password";
 
 // carried: annual leave left over from last year. earlier: leave taken earlier this
-// year, as [days before today, length in working days].
+// year, as [days before today, length in working days]. "email" is only a key
+// for people with a phone: they have no email address and get SMS messages.
 const PEOPLE = [
   { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", carried: 2, opening_sick: 26, earlier: [[240, 4]] },
   { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", carried: 3, earlier: [[160, 5]] },
@@ -22,7 +26,7 @@ const PEOPLE = [
   { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", carried: 1, earlier: [[65, 5]] },
   { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", carried: 0.5, opening_family: 2, earlier: [[150, 5], [75, 1]] },
   { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", carried: 4.25, earlier: [[280, 5]] },
-  { email: "sipho@demo.local", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
+  { email: "sipho@demo.local", phone: "+27825550123", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
 ] as const;
 
 const addDays = (date: string, n: number) => {
@@ -84,19 +88,24 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
     return day;
   };
 
+  const loginEmail = (p: (typeof PEOPLE)[number]) => ("phone" in p ? phoneLoginEmail(p.phone) : p.email);
   for (const p of PEOPLE) {
-    const user = await db.query<{ id: string }>("insert into auth.users (email, password) values ($1, $2) returning id", [p.email, PASSWORD]);
+    const user = await db.query<{ id: string }>("insert into auth.users (email, password) values ($1, $2) returning id", [
+      loginEmail(p),
+      PASSWORD,
+    ]);
     const id = user.rows[0].id;
     ids[p.email] = id;
     // Long-serving staff come in with last year's leftover annual leave, as at 31 December.
     const start = "started_days_ago" in p ? await workingDay(addDays(today, -p.started_days_ago), 1) : "2021-03-01";
     await db.query(
-      `insert into public.profiles (id, email, full_name, role, job_title, has_leave, start_date, opening_date,
+      `insert into public.profiles (id, email, phone, full_name, role, job_title, has_leave, start_date, opening_date,
          opening_annual, opening_family, opening_sick)
-       values ($1, $2, $3, $4::app_role, $5, $6::boolean, $7::date, $8::date, $9::numeric, $10::numeric, $11::numeric)`,
+       values ($1, $2, $3, $4, $5::app_role, $6, $7::boolean, $8::date, $9::date, $10::numeric, $11::numeric, $12::numeric)`,
       [
         id,
-        p.email,
+        "phone" in p ? null : p.email,
+        "phone" in p ? p.phone : null,
         p.full_name,
         "role" in p ? p.role : "user",
         "job_title" in p ? p.job_title : null,
@@ -203,7 +212,8 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
   await call("thandi@demo.local", "decide_leave", { p_id: siphoId, p_approve: true });
 
   return PEOPLE.map((p) => ({
-    email: p.email,
+    email: loginEmail(p),
+    phone: "phone" in p ? p.phone : null,
     password: PASSWORD,
     full_name: p.full_name,
     role: "role" in p ? p.role : "user",

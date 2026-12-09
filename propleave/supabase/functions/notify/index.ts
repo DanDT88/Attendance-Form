@@ -1,4 +1,5 @@
-// Sends waiting notifications by email (Resend) and web push.
+// Sends waiting notifications by email (Resend), SMS (BulkSMS or Twilio, for
+// people who have a cellphone number instead of an email address) and web push.
 //
 // Called by the database (pg_net) whenever notifications are added, and every
 // 5 minutes by pg_cron while anything is undelivered. It must be called with the
@@ -12,9 +13,11 @@ import {
   emailSettings,
   notifySecret,
   serviceKey,
+  smsSettings,
   supabaseUrl,
   vapidSettings,
 } from "../_shared/env.ts";
+import { renderSms, sendSms } from "../_shared/sms.ts";
 import { sendWebPush } from "../_shared/webpush.ts";
 
 interface ClaimedNotification {
@@ -25,8 +28,11 @@ interface ClaimedNotification {
   link: string | null;
   request_id: string | null;
   email_status: string;
+  sms_status: string;
   push_status: string;
-  recipient_email: string;
+  /** People have an email address or a cellphone number. */
+  recipient_email: string | null;
+  recipient_phone: string | null;
   recipient_name: string;
   attachments: { path: string; file_name: string; mime_type: string; size_bytes: number }[];
   subscriptions: { endpoint: string; p256dh: string; auth: string }[];
@@ -75,12 +81,13 @@ async function deliver(
 ): Promise<void> {
   const errors: string[] = [];
   let emailStatus: string | null = null;
+  let smsStatus: string | null = null;
   let pushStatus: string | null = null;
   const url = n.link ? appUrl() + n.link : appUrl();
 
   if (needsSending(n.email_status)) {
     const settings = emailSettings();
-    if (!settings) {
+    if (!settings || !n.recipient_email) {
       emailStatus = "skipped";
     } else {
       try {
@@ -105,6 +112,21 @@ async function deliver(
       } catch (error) {
         emailStatus = "failed";
         errors.push(`email: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  if (needsSending(n.sms_status)) {
+    const settings = smsSettings();
+    if (!settings || !n.recipient_phone) {
+      smsStatus = "skipped";
+    } else {
+      try {
+        await sendSms(n.recipient_phone, renderSms({ title: n.title, body: n.body, url }), settings);
+        smsStatus = "sent";
+      } catch (error) {
+        smsStatus = "failed";
+        errors.push(`sms: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
@@ -147,6 +169,7 @@ async function deliver(
   const { error } = await db.rpc("finish_notification", {
     p_id: n.id,
     p_email_status: emailStatus,
+    p_sms_status: smsStatus,
     p_push_status: pushStatus,
     p_error: errors.length ? errors.join("\n") : null,
   });

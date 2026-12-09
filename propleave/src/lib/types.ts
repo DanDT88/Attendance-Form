@@ -4,7 +4,9 @@ export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 export interface Profile {
   id: string;
-  email: string;
+  /** Everyone has an email address or a cellphone number (+27...), not both. */
+  email: string | null;
+  phone: string | null;
   full_name: string;
   role: Role;
   job_title: string | null;
@@ -69,7 +71,7 @@ export interface Attachment {
 }
 
 export interface RequestDetail extends LeaveRow {
-  employee_email: string;
+  employee_email: string | null;
   attachments: Attachment[];
   balances: Balance[];
   permissions: {
@@ -83,7 +85,7 @@ export interface RequestDetail extends LeaveRow {
 export interface TeamRow {
   user_id: string;
   full_name: string;
-  email: string;
+  email: string | null;
   job_title: string | null;
   role: Role;
   start_date: string;

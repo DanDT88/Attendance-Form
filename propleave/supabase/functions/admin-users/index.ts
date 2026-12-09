@@ -1,5 +1,9 @@
 // User management for the administrator: add people, change their details,
-// reset passwords, deactivate and reactivate, and delete accounts made by mistake.
+// reset passwords, deactivate and reactivate, delete accounts made by mistake,
+// and send a test SMS.
+//
+// People sign in with an email address or a cellphone number; a cellphone
+// number gets a stand-in login email (see _shared/phone.ts).
 //
 // Logins (email, password, blocking) need the service key and the Auth admin API.
 // Profile rows are written with the administrator's own session, so the
@@ -7,8 +11,16 @@
 // change their own role, ...) still apply.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { publishableKey, serviceKey, supabaseUrl } from "../_shared/env.ts";
-import { cleanEmail, cleanPassword, cleanProfile, InputError } from "../_shared/users.ts";
+import { publishableKey, serviceKey, smsSettings, supabaseUrl } from "../_shared/env.ts";
+import { sendSms } from "../_shared/sms.ts";
+import {
+  cleanContact,
+  cleanPassword,
+  cleanPhone,
+  cleanProfile,
+  type Contact,
+  InputError,
+} from "../_shared/users.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -26,6 +38,11 @@ function sastToday(): string {
 
 /** Blocks sign-in for about 100 years; "none" lifts the block. */
 const BANNED = "876000h";
+
+function alreadyUsed(contact: Contact, creating: boolean): string {
+  const what = contact.phone ? "that cellphone number" : "that email address";
+  return creating ? `Someone with ${what} already has a login.` : `Someone else already uses ${what}.`;
+}
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -61,25 +78,23 @@ Deno.serve(async (request) => {
 
     switch (input.action) {
       case "create": {
-        const email = cleanEmail(input.email);
+        const contact = cleanContact(input);
         const password = cleanPassword(input.password);
         const profile = cleanProfile(input, true, sastToday());
 
         const { data: created, error } = await admin.auth.admin.createUser({
-          email,
+          email: contact.loginEmail,
           password,
           email_confirm: true,
           user_metadata: { full_name: profile.full_name },
         });
         if (error || !created.user) {
           const exists = /already|registered|exists/i.test(error?.message ?? "");
-          return reply(400, {
-            error: exists ? "Someone with that email address already has a login." : error?.message,
-          });
+          return reply(400, { error: exists ? alreadyUsed(contact, true) : error?.message });
         }
         const { error: profileError } = await asCaller
           .from("profiles")
-          .insert({ id: created.user.id, email, ...profile });
+          .insert({ id: created.user.id, email: contact.email, phone: contact.phone, ...profile });
         if (profileError) {
           await admin.auth.admin.deleteUser(created.user.id);
           return reply(400, { error: profileError.message });
@@ -90,7 +105,8 @@ Deno.serve(async (request) => {
       case "update": {
         if (!id) throw new InputError("Which user?");
         const profile = cleanProfile(input, false, sastToday());
-        const email = input.email !== undefined ? cleanEmail(input.email) : undefined;
+        // The app sends both when either changes: one filled in, the other empty.
+        const contact = "email" in input || "phone" in input ? cleanContact(input) : undefined;
         const password = input.password ? cleanPassword(input.password) : undefined;
 
         if (Object.keys(profile).length) {
@@ -102,20 +118,21 @@ Deno.serve(async (request) => {
           if (error) return reply(400, { error: error.message });
           if (!data?.length) return reply(404, { error: "That user does not exist." });
         }
-        if (email || password) {
+        if (contact || password) {
           const { error } = await admin.auth.admin.updateUserById(id, {
-            ...(email ? { email, email_confirm: true } : {}),
+            ...(contact ? { email: contact.loginEmail, email_confirm: true } : {}),
             ...(password ? { password } : {}),
           });
           if (error) {
             const exists = /already|registered|exists/i.test(error.message);
-            return reply(400, {
-              error: exists ? "Someone else already uses that email address." : error.message,
-            });
+            return reply(400, { error: exists && contact ? alreadyUsed(contact, false) : error.message });
           }
-          if (email) {
-            const { error: emailError } = await admin.from("profiles").update({ email }).eq("id", id);
-            if (emailError) return reply(400, { error: emailError.message });
+          if (contact) {
+            const { error: contactError } = await admin
+              .from("profiles")
+              .update({ email: contact.email, phone: contact.phone })
+              .eq("id", id);
+            if (contactError) return reply(400, { error: contactError.message });
           }
         }
         return reply(200, { id });
@@ -155,6 +172,25 @@ Deno.serve(async (request) => {
         const { error } = await admin.auth.admin.deleteUser(id);
         if (error) return reply(400, { error: error.message });
         return reply(200, { id, deleted: true });
+      }
+
+      case "test_sms": {
+        const phone = cleanPhone(input.phone);
+        const settings = smsSettings();
+        if (!settings) {
+          return reply(400, {
+            error: "SMS has not been set up yet. Add the BulkSMS or Twilio settings to the Supabase secrets (see the README).",
+          });
+        }
+        try {
+          await sendSms(phone, "Prop Leave: this is a test message. SMS messages are working.", settings);
+        } catch (error) {
+          console.error("test SMS failed", error);
+          return reply(400, {
+            error: `The SMS could not be sent. ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+        return reply(200, { sent: true });
       }
 
       default:

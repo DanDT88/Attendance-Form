@@ -38,6 +38,8 @@ async function workingDay(from, step) {
 
 // carried: annual leave left over from last year (as at 31 December). earlier:
 // annual leave taken earlier this year, as [days before today, working days].
+// Sipho has no email address: he signs in with his cellphone number and gets SMS
+// messages ("email" is only a key here).
 const people = [
   { email: "admin@demo.local", full_name: "Sam Admin", role: "admin", has_leave: false },
   { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", carried: 3, earlier: [[160, 5]] },
@@ -45,23 +47,30 @@ const people = [
   { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", carried: 2, opening_sick: 26, earlier: [[240, 4]] },
   { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", carried: 0.5, opening_family: 2, earlier: [[150, 5], [75, 1]] },
   { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", carried: 4.25, earlier: [[280, 5]] },
-  { email: "sipho@demo.local", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
+  { email: "sipho@demo.local", phone: "+27825550123", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
 ];
+// The stand-in login email for a cellphone number, as in supabase/functions/_shared/phone.ts.
+const loginEmail = (p) => (p.phone ? `${p.phone.slice(1)}@phone.propleave.invalid` : p.email);
 
 const ids = {};
 const clients = {};
 for (const p of people) {
-  const { data: existing } = await admin.from("profiles").select("id").eq("email", p.email).maybeSingle();
+  const { data: existing } = await admin
+    .from("profiles")
+    .select("id")
+    .eq(p.phone ? "phone" : "email", p.phone ?? p.email)
+    .maybeSingle();
   if (existing) {
     console.log("already there:", p.email);
     ids[p.email] = existing.id;
   } else {
-    const { data, error } = await admin.auth.admin.createUser({ email: p.email, password: PASSWORD, email_confirm: true });
+    const { data, error } = await admin.auth.admin.createUser({ email: loginEmail(p), password: PASSWORD, email_confirm: true });
     if (error) throw error;
     const start = p.started_days_ago ? await workingDay(addDays(today, -p.started_days_ago), 1) : "2021-03-01";
     const { error: profileError } = await admin.from("profiles").insert({
       id: data.user.id,
-      email: p.email,
+      email: p.phone ? null : p.email,
+      phone: p.phone ?? null,
       full_name: p.full_name,
       role: p.role ?? "user",
       job_title: p.job_title ?? null,
@@ -77,7 +86,7 @@ for (const p of people) {
     console.log("added:", p.email);
   }
   const c = createClient(status.API_URL, status.PUBLISHABLE_KEY, { auth: { persistSession: false } });
-  await c.auth.signInWithPassword({ email: p.email, password: PASSWORD });
+  await c.auth.signInWithPassword({ email: loginEmail(p), password: PASSWORD });
   clients[p.email] = c;
 }
 
@@ -184,4 +193,6 @@ const siphoId = await call("sipho@demo.local", "request_leave", {
 });
 await call("thandi@demo.local", "decide_leave", { p_id: siphoId, p_approve: true });
 
-console.log(`Done. Sign in as any of: ${people.map((p) => p.email).join(", ")} (password "${PASSWORD}").`);
+console.log(
+  `Done. Sign in as any of: ${people.map((p) => (p.phone ? `${p.phone} (cellphone)` : p.email)).join(", ")} (password "${PASSWORD}").`,
+);

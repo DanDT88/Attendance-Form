@@ -1,6 +1,8 @@
 // Settings for the edge functions, read from the environment Supabase provides
 // plus the secrets set with `supabase secrets set`.
 
+import type { SmsConfig } from "./sms.ts";
+
 function env(name: string): string | undefined {
   const value = Deno.env.get(name);
   return value && value.trim() !== "" ? value.trim() : undefined;
@@ -46,6 +48,26 @@ export function emailSettings() {
   const apiKey = env("RESEND_API_KEY");
   const from = env("EMAIL_FROM");
   return apiKey && from ? { apiKey, from, apiUrl: env("RESEND_API_URL") } : null;
+}
+
+/**
+ * SMS through BulkSMS (BULKSMS_TOKEN_ID and BULKSMS_TOKEN_SECRET) or Twilio
+ * (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and SMS_FROM). SMS_FROM is optional
+ * for BulkSMS.
+ */
+export function smsSettings(): SmsConfig | null {
+  const tokenId = env("BULKSMS_TOKEN_ID");
+  const tokenSecret = env("BULKSMS_TOKEN_SECRET");
+  if (tokenId && tokenSecret) {
+    return { provider: "bulksms", tokenId, tokenSecret, from: env("SMS_FROM"), apiUrl: env("BULKSMS_API_URL") };
+  }
+  const accountSid = env("TWILIO_ACCOUNT_SID");
+  const authToken = env("TWILIO_AUTH_TOKEN");
+  const from = env("SMS_FROM");
+  if (accountSid && authToken && from) {
+    return { provider: "twilio", accountSid, authToken, from, apiUrl: env("TWILIO_API_URL") };
+  }
+  return null;
 }
 
 export function vapidSettings() {

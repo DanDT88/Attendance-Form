@@ -11,6 +11,7 @@ import type { Role } from "../lib/types";
 
 interface DemoAccount {
   email: string;
+  phone: string | null;
   full_name: string;
   role: Role;
   job_title: string | null;
@@ -74,7 +75,10 @@ export function DemoLogin() {
                       <span className="avatar small" aria-hidden="true">{initials(a.full_name)}</span>
                       <span className="row-main">
                         <span className="row-title">{a.full_name}</span>
-                        <span className="row-sub">{a.job_title ?? ROLE_LABEL[a.role]}</span>
+                        <span className="row-sub">
+                          {a.job_title ?? ROLE_LABEL[a.role]}
+                          {a.phone ? " · no email: signs in with a cellphone number, gets SMS" : ""}
+                        </span>
                       </span>
                       <span className="row-chevron" aria-hidden="true">{busy === a.email ? "…" : "›"}</span>
                     </button>
@@ -85,8 +89,8 @@ export function DemoLogin() {
           );
         })}
         <p className="muted small">
-          Everything runs in this browser with made-up people. Emails and phone notifications are switched off, and reloading the
-          page starts the demo over.
+          Everything runs in this browser with made-up people. Emails, SMS messages and phone notifications are switched off, and
+          reloading the page starts the demo over.
         </p>
       </div>
     </div>

@@ -1,21 +1,31 @@
 import { useState, type FormEvent } from "react";
+import { loginEmailFor } from "../../supabase/functions/_shared/phone.ts";
 import { supabase } from "../lib/supabase";
 
 export function Login() {
-  const [email, setEmail] = useState("");
+  const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    // People without an email address sign in with their cellphone number.
+    const email = loginEmailFor(login);
+    if (!email) {
+      setError("Enter your email address or your cellphone number, for example 082 123 4567.");
+      return;
+    }
+    const byPhone = !login.includes("@");
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setError(
         /invalid login|invalid credentials/i.test(error.message)
-          ? "That email and password do not match."
+          ? byPhone
+            ? "That cellphone number and password do not match."
+            : "That email and password do not match."
           : /banned/i.test(error.message)
             ? "Your account has been deactivated. Ask the administrator."
             : /fetch|network/i.test(error.message)
@@ -34,8 +44,17 @@ export function Login() {
         <p className="muted">Propeller Centre leave</p>
         <form onSubmit={submit} className="form">
           <label className="field">
-            <span>Email</span>
-            <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <span>Email or cellphone number</span>
+            <input
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+            />
           </label>
           <label className="field">
             <span>Password</span>

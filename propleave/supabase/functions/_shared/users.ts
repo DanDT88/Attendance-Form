@@ -1,6 +1,8 @@
 // Checks the administrator's input for creating and editing users. Pure
 // TypeScript (no Deno APIs) so the tests can run it in Node.
 
+import { isPhoneLoginEmail, normalisePhone, phoneLoginEmail } from "./phone.ts";
+
 export type Role = "user" | "director" | "admin";
 
 export interface ProfileFields {
@@ -24,10 +26,41 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function cleanEmail(value: unknown): string {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (!EMAIL.test(email) || email.length > 200) {
+  if (!EMAIL.test(email) || email.length > 200 || isPhoneLoginEmail(email)) {
     throw new InputError("Enter a valid email address.");
   }
   return email;
+}
+
+export function cleanPhone(value: unknown): string {
+  const phone = typeof value === "string" ? normalisePhone(value) : null;
+  if (!phone) throw new InputError("Enter a valid cellphone number, for example 082 123 4567.");
+  return phone;
+}
+
+/** How someone signs in and gets messages: an email address, or a cellphone number (SMS). */
+export interface Contact {
+  email: string | null;
+  phone: string | null;
+  /** The email Supabase signs them in with (a stand-in one for a cellphone number). */
+  loginEmail: string;
+}
+
+export function cleanContact(input: Record<string, unknown>): Contact {
+  const email = typeof input.email === "string" ? input.email.trim() : "";
+  const phone = typeof input.phone === "string" ? input.phone.trim() : "";
+  if (email && phone) {
+    throw new InputError("Give an email address or a cellphone number, not both.");
+  }
+  if (phone) {
+    const clean = cleanPhone(phone);
+    return { email: null, phone: clean, loginEmail: phoneLoginEmail(clean) };
+  }
+  if (email) {
+    const clean = cleanEmail(email);
+    return { email: clean, phone: null, loginEmail: clean };
+  }
+  throw new InputError("Enter an email address or a cellphone number.");
 }
 
 export function cleanPassword(value: unknown): string {

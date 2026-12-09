@@ -42,4 +42,13 @@ insert into private.config (key, value) values
 on conflict (key) do update set value = excluded.value;
 
 3. In Vercel, set VITE_VAPID_PUBLIC_KEY=${vapidPublic}
+
+Only if someone has no email address (they get SMS messages), add your SMS
+provider's details too. BulkSMS (an API token from its Settings > API Tokens):
+
+npx supabase secrets set BULKSMS_TOKEN_ID=... BULKSMS_TOKEN_SECRET=...
+
+or Twilio:
+
+npx supabase secrets set TWILIO_ACCOUNT_SID=AC... TWILIO_AUTH_TOKEN=... SMS_FROM=+1...
 `);

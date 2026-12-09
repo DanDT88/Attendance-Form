@@ -8,7 +8,7 @@ import { PageHeader } from "../components/Layout";
 import { RequestList } from "../components/RequestList";
 import { getBalances, getProfile, listAdjustments, listRequests } from "../lib/api";
 import { useMe } from "../lib/auth";
-import { formatDate, formatNumber, TYPE_LABEL } from "../lib/format";
+import { contactLabel, formatDate, formatNumber, TYPE_LABEL } from "../lib/format";
 import { useLive } from "../lib/live";
 import { useAsync } from "../lib/useAsync";
 
@@ -31,7 +31,8 @@ export function Employee() {
       <PageHeader title={p.full_name} back="/team" />
       <p className="muted">
         {p.job_title ? `${p.job_title} · ` : ""}
-        Started {formatDate(p.start_date, { weekday: false })} · <a href={`mailto:${p.email}`}>{p.email}</a>
+        Started {formatDate(p.start_date, { weekday: false })} ·{" "}
+        <a href={p.email ? `mailto:${p.email}` : `tel:${p.phone}`}>{contactLabel(p)}</a>
       </p>
       {balances.data ? <BalanceCards balances={balances.data} /> : <Loading />}
 

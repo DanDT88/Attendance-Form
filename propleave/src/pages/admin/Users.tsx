@@ -4,7 +4,7 @@ import { Empty, ErrorNote, Loading, Segmented } from "../../components/Bits";
 import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/Layout";
 import { listProfiles } from "../../lib/api";
-import { ROLE_LABEL } from "../../lib/format";
+import { contactLabel, ROLE_LABEL } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
 
 export function Users() {
@@ -14,7 +14,9 @@ export function Users() {
 
   const rows = (data ?? [])
     .filter((p) => (show === "active" ? p.active : !p.active))
-    .filter((p) => `${p.full_name} ${p.email} ${p.job_title ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()));
+    .filter((p) =>
+      `${p.full_name} ${contactLabel(p)} ${p.phone ?? ""} ${p.job_title ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase()),
+    );
   const inactiveCount = (data ?? []).filter((p) => !p.active).length;
 
   return (
@@ -58,7 +60,7 @@ export function Users() {
                     {p.role !== "user" ? <span className={`pill pill-${p.role}`}>{ROLE_LABEL[p.role]}</span> : null}
                   </div>
                   <div className="row-sub">
-                    {p.email}
+                    {contactLabel(p)}
                     {p.job_title ? ` · ${p.job_title}` : ""}
                   </div>
                 </div>

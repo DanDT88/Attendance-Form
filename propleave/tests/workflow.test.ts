@@ -491,6 +491,21 @@ describe("balances, notifications and accounts", () => {
     expect(other.data).toEqual([{ job_title: "Sales" }]);
   });
 
+  it("needs an email address or a cellphone number, changed only with the login", async () => {
+    await expect(sql("update public.profiles set email = null where id = $1", [colleague.id])).rejects.toThrow(
+      /profiles_email_or_phone/,
+    );
+    await expect(
+      sql("update public.profiles set email = 'x@test.local', phone = '+27821234567' where id = $1", [colleague.id]),
+    ).rejects.toThrow(/profiles_email_or_phone/);
+    await expect(
+      sql("update public.profiles set email = null, phone = '0821234567' where id = $1", [colleague.id]),
+    ).rejects.toThrow(/profiles_phone_format/);
+    // The admin-users function changes these together with the login, using the service key.
+    const direct = await admin.client.from("profiles").update({ phone: "+27821234567" }).eq("id", colleague.id);
+    expect(messageOf(direct)).toMatch(/permission denied/);
+  });
+
   it("only lets the administrator change settings and holidays", async () => {
     const byUser = await employee.client.from("settings").update({ company_name: "X" }).eq("id", true).select();
     expect(byUser.data ?? []).toEqual([]);

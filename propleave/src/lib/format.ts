@@ -1,4 +1,17 @@
+import { formatPhone } from "../../supabase/functions/_shared/phone.ts";
 import type { LeaveStatus, LeaveType } from "./types";
+
+export { formatPhone };
+
+/** How to reach someone: their email address, or their cellphone number. */
+export function contactLabel(p: { email: string | null; phone: string | null }): string {
+  return p.email ?? (p.phone ? formatPhone(p.phone) : "");
+}
+
+/** How someone gets their messages: "email", or "SMS" for people with only a cellphone number. */
+export function messagesBy(p: { email: string | null }): "email" | "SMS" {
+  return p.email ? "email" : "SMS";
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

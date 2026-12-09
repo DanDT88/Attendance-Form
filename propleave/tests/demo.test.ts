@@ -2,7 +2,8 @@
 // the real migrations in PGlite behave like Supabase for the calls the app makes.
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { demoReady, demoSignInAs, supabase } from "../src/demo/client";
+import { loginEmailFor } from "../supabase/functions/_shared/phone";
+import { demoAccounts, demoReady, demoSignInAs, supabase } from "../src/demo/client";
 
 type Row = Record<string, unknown>;
 
@@ -104,6 +105,31 @@ describe("demo build", () => {
     await demoSignInAs("lerato@demo.local");
     const refused = await supabase.functions.invoke("admin-users", { body: { action: "delete", id: newId } });
     expect(refused.error).not.toBeNull();
+  });
+
+  it("signs in people without an email address with their cellphone number", async () => {
+    const sipho = demoAccounts().find((a) => a.full_name === "Sipho Nkosi")!;
+    expect(sipho.phone).toBe("+27825550123");
+    expect(sipho.email).toBe(loginEmailFor("082 555 0123"));
+    const { error } = await supabase.auth.signInWithPassword({ email: loginEmailFor("082 555 0123")!, password: "demo-password" });
+    expect(error).toBeNull();
+    const id = (await supabase.auth.getSession()).data.session!.user.id;
+    const { data: me } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
+    expect(me).toMatchObject({ full_name: "Sipho Nkosi", email: null, phone: "+27825550123" });
+
+    await demoSignInAs("admin@demo.local");
+    const created = await supabase.functions.invoke("admin-users", {
+      body: { action: "create", email: null, phone: "072 555 0199", password: "longenough", full_name: "Phone Person" },
+    });
+    expect(created.error).toBeNull();
+    const dup = await supabase.functions.invoke("admin-users", {
+      body: { action: "create", phone: "+27725550199", password: "longenough", full_name: "Again" },
+    });
+    expect(dup.error).not.toBeNull();
+    const test = await supabase.functions.invoke("admin-users", { body: { action: "test_sms", phone: "072 555 0199" } });
+    expect(test.error).not.toBeNull();
+    const signedIn = await supabase.auth.signInWithPassword({ email: loginEmailFor("0725550199")!, password: "longenough" });
+    expect(signedIn.error).toBeNull();
   });
 
   it("lets the administrator change settings and holidays", async () => {

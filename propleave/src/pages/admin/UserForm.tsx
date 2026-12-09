@@ -1,19 +1,25 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { BalanceCards } from "../../components/Balances";
-import { ErrorNote, InfoNote, Loading, Modal, Section } from "../../components/Bits";
+import { normalisePhone } from "../../../supabase/functions/_shared/phone.ts";
+import { ErrorNote, InfoNote, Loading, Modal, Section, Segmented } from "../../components/Bits";
 import { AdjustDialog } from "../../components/Dialogs";
 import { PageHeader } from "../../components/Layout";
 import { adminUsers, getBalances, getProfile, getSettings } from "../../lib/api";
 import { useMe } from "../../lib/auth";
-import { todayIso } from "../../lib/format";
+import { formatPhone, todayIso } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import type { Profile, Role } from "../../lib/types";
 import { useAsync } from "../../lib/useAsync";
 
+type ContactKind = "email" | "phone";
+
 interface FormState {
   full_name: string;
+  /** Sign in and get messages with an email address, or with a cellphone number (SMS). */
+  contact: ContactKind;
   email: string;
+  phone: string;
   password: string;
   role: Role;
   job_title: string;
@@ -40,7 +46,9 @@ const toNumber = (s: string) => (s.trim() === "" ? null : Number(s));
 function fromProfile(p: Profile): FormState {
   return {
     full_name: p.full_name,
-    email: p.email,
+    contact: p.email ? "email" : "phone",
+    email: p.email ?? "",
+    phone: p.phone ? formatPhone(p.phone) : "",
     password: "",
     role: p.role,
     job_title: p.job_title ?? "",
@@ -75,7 +83,9 @@ export function UserForm() {
         .then((s) =>
           setForm({
             full_name: "",
+            contact: "email",
             email: "",
+            phone: "",
             password: makePassword(),
             role: "user",
             job_title: "",
@@ -119,9 +129,14 @@ export function UserForm() {
       opening_family: form.existing ? toNumber(form.opening_family) : null,
       opening_sick: form.existing ? toNumber(form.opening_sick) : null,
     };
+    const contact = form.contact === "email" ? { email: form.email, phone: null } : { email: null, phone: form.phone };
+    const contactChanged =
+      form.contact === "email"
+        ? form.email.trim().toLowerCase() !== p?.email
+        : (normalisePhone(form.phone) ?? form.phone) !== p?.phone;
     try {
       if (creating) {
-        const { id: newId } = await adminUsers({ action: "create", email: form.email, password: form.password, ...fields });
+        const { id: newId } = await adminUsers({ action: "create", ...contact, password: form.password, ...fields });
         toast(`${form.full_name} can now sign in.`);
         navigate(`/admin/users/${newId}`, { replace: true, state: { password: form.password } });
       } else {
@@ -129,7 +144,7 @@ export function UserForm() {
           action: "update",
           id: id!,
           ...(isSelf ? { ...fields, role: undefined } : fields),
-          ...(form.email !== p?.email ? { email: form.email } : {}),
+          ...(contactChanged ? contact : {}),
           ...(form.password ? { password: form.password } : {}),
         });
         toast(form.password ? "Saved, with the new password." : "Saved.");
@@ -182,10 +197,39 @@ export function UserForm() {
           <span>Full name</span>
           <input required maxLength={120} value={form.full_name} onChange={(e) => set("full_name", e.target.value)} />
         </label>
-        <label className="field">
-          <span>Email (used to sign in)</span>
-          <input type="email" required value={form.email} autoComplete="off" onChange={(e) => set("email", e.target.value)} />
-        </label>
+        <div className="field">
+          <span>Signs in with</span>
+          <Segmented<ContactKind>
+            label="Signs in with"
+            value={form.contact}
+            onChange={(v) => set("contact", v)}
+            options={[
+              { value: "email", label: "Email address" },
+              { value: "phone", label: "Cellphone number" },
+            ]}
+          />
+        </div>
+        {form.contact === "email" ? (
+          <label className="field">
+            <span>Email address</span>
+            <input type="email" required value={form.email} autoComplete="off" onChange={(e) => set("email", e.target.value)} />
+            <span className="hint">They sign in with it and get emails about their leave.</span>
+          </label>
+        ) : (
+          <label className="field">
+            <span>Cellphone number</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              required
+              placeholder="082 123 4567"
+              value={form.phone}
+              autoComplete="off"
+              onChange={(e) => set("phone", e.target.value)}
+            />
+            <span className="hint">For people without an email address. They sign in with this number and get SMS messages about their leave.</span>
+          </label>
+        )}
         <label className="field">
           <span>{creating ? "Password" : "New password (leave empty to keep the current one)"}</span>
           <div className="input-with-button">
