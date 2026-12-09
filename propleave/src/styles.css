@@ -1394,3 +1394,65 @@ textarea:focus,
 div.row {
   cursor: default;
 }
+
+/* ---- Demo build only -------------------------------------------------------- */
+
+.demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 13px;
+}
+
+.demo-bar button {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #d97706;
+  border-radius: 999px;
+  background: #fff;
+  color: #92400e;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.demo-login {
+  align-items: flex-start;
+}
+
+.demo-group {
+  text-align: left;
+}
+
+.demo-group h2 {
+  margin: 8px 0 2px;
+  font-size: 15px;
+}
+
+.demo-group .list {
+  margin-top: 8px;
+}
+
+.demo-person {
+  min-height: 56px;
+}
+
+.avatar.small {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.file-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e2e8f0);
+}

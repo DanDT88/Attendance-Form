@@ -29,7 +29,7 @@ export function Login() {
   return (
     <div className="login">
       <div className="login-card">
-        <img src="/favicon.svg" alt="" width={64} height={64} />
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={64} height={64} />
         <h1>Prop Leave</h1>
         <p className="muted">Propeller Centre leave</p>
         <form onSubmit={submit} className="form">

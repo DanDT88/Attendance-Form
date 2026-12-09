@@ -23,7 +23,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="shell">
       <header className="topbar">
         <Link to="/" className="brand">
-          <img src="/favicon.svg" alt="" width={28} height={28} />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} />
           <span>Prop Leave</span>
         </Link>
         <Link to="/notifications" className="icon-button bell" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>

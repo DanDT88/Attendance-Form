@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { BalanceCards } from "../components/Balances";
-import { ErrorNote, Loading, Section, StatusBadge } from "../components/Bits";
+import { ErrorNote, Loading, Modal, Section, StatusBadge } from "../components/Bits";
 import { CancelDialog, DecideDialog } from "../components/Dialogs";
 import { FilePicker } from "../components/FilePicker";
 import { Icon } from "../components/Icon";
@@ -22,6 +22,7 @@ export function RequestDetail() {
   const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState<{ url: string; name: string; image: boolean } | null>(null);
 
   if (error) return <div className="page"><PageHeader title="Leave" back /><ErrorNote message={error} onRetry={reload} /></div>;
   if (!r) return <div className="page"><PageHeader title="Leave" back /><Loading /></div>;
@@ -29,7 +30,16 @@ export function RequestDetail() {
   const mine = r.user_id === me.id;
   const p = r.permissions;
 
-  async function open(path: string) {
+  async function open(path: string, name: string, mime: string) {
+    if (import.meta.env.VITE_DEMO) {
+      // The demo runs inside another page, where new windows are blocked: show it here.
+      try {
+        setPreview({ url: await openFile(path), name, image: mime.startsWith("image/") });
+      } catch (e) {
+        toast((e as Error).message, "error");
+      }
+      return;
+    }
     // Open the window first: browsers block pop-ups opened after an await.
     const win = window.open("", "_blank");
     try {
@@ -141,7 +151,7 @@ export function RequestDetail() {
             {r.attachments.map((a) => (
               <li key={a.id}>
                 <Icon name="file" size={18} />
-                <button type="button" className="link-button file-name" onClick={() => open(a.path)}>
+                <button type="button" className="link-button file-name" onClick={() => open(a.path, a.file_name, a.mime_type)}>
                   {a.file_name}
                 </button>
                 <span className="muted small">{formatBytes(a.size_bytes)}</span>
@@ -199,6 +209,15 @@ export function RequestDetail() {
             reload();
           }}
         />
+      ) : null}
+      {preview ? (
+        <Modal title={preview.name} onClose={() => setPreview(null)}>
+          {preview.image ? (
+            <img className="file-preview" src={preview.url} alt={preview.name} />
+          ) : (
+            <p className="muted">In the live app this opens the file. The demo can only show pictures.</p>
+          )}
+        </Modal>
       ) : null}
     </div>
   );

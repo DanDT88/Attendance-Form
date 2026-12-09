@@ -15,7 +15,9 @@
     "icons": "node scripts/make-icons.mjs",
     "secrets": "node scripts/new-secrets.mjs",
     "local-env": "node scripts/local-env.mjs",
-    "demo-data": "node scripts/demo-data.mjs"
+    "demo-data": "node scripts/demo-data.mjs",
+    "build:demo": "tsc -b && vite build --config vite.demo.config.ts",
+    "dev:demo": "vite --config vite.demo.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -24,6 +26,7 @@
     "react-router": "^7.18.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@types/node": "^22.18.0",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",

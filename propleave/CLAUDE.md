@@ -21,6 +21,10 @@ Leave app for Propeller Centre. Vite + React 19 + TypeScript PWA in `src/`, Supa
 - **No secrets in the repo.** Keys come from env files (git-ignored) or `supabase secrets`. GitHub push protection will reject Supabase keys, including the local ones. Do not paste them into tests or docs.
 - UI copy is plain English for non-technical staff on phones: short sentences, no jargon. Mobile-first CSS in `src/styles.css`. No CSS framework.
 
+## The demo build
+
+`npm run build:demo` (`vite.demo.config.ts`) swaps `src/lib/supabase.ts` for `src/demo/client.ts`: a stand-in for the subset of supabase-js the app uses (auth, rpc, a small `from()` query builder, storage, `functions.invoke("admin-users")`, channels), backed by PGlite running the real migrations on top of `src/demo/stubs.sql`. If the app starts using another supabase-js call, add it there and to `tests/demo.test.ts`. Demo-only code is behind `import.meta.env.VITE_DEMO`, which `vite.config.ts` pins to `""` so it drops out of the real build. Never import `src/demo/client` directly from app code (it would bundle PGlite); reach demo helpers through `lib/supabase`, as `src/demo/DemoLogin.tsx` does.
+
 ## Tests to keep green
 
-`tests/maths.test.ts` (leave maths), `tests/workflow.test.ts` (RPCs and RLS per role), `tests/webpush.test.ts` (encryption checked against `http_ece`), `tests/functions.test.ts` (edge functions end to end with a fake Resend/push server on port 54399).
+`tests/maths.test.ts` (leave maths), `tests/workflow.test.ts` (RPCs and RLS per role), `tests/webpush.test.ts` (encryption checked against `http_ece`), `tests/functions.test.ts` (edge functions end to end with a fake Resend/push server on port 54399), `tests/demo.test.ts` (the demo build's in-browser database and client).

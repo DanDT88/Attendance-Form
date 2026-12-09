@@ -163,6 +163,14 @@ npm run typecheck
 
 The tests cover the leave maths, every workflow and permission rule against the real database, the Web Push encryption and the edge functions end to end, using a fake Resend and push service.
 
+### The demo build
+
+```bash
+npm run build:demo
+```
+
+This builds a self-contained copy in `dist-demo/` with made-up people that runs entirely in the browser: the real database migrations run in PGlite (Postgres compiled to WebAssembly) in place of Supabase, so the leave rules and permissions are the real ones. No email, no push and nothing leaves the browser; reloading starts over. `npm run dev:demo` runs it locally. Use it to show people the app before it is set up.
+
 ### Layout
 
 ```
@@ -171,6 +179,7 @@ supabase/functions/    admin-users, notify, and _shared helpers (email, web push
 src/lib/               Supabase client, API calls, auth, push, live updates, formatting
 src/components/        layout, balances, forms, dialogs
 src/pages/             one file per screen; admin/ for the administrator
+src/demo/              the demo build's in-browser stand-in for Supabase
 public/                service worker, manifest, icons
 scripts/               local setup, demo data, secrets, icons
 tests/                 vitest suites against the local Supabase

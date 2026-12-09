@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router";
+import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useNavigate } from "react-router";
 import { ErrorNote, Loading } from "./components/Bits";
 import { Layout } from "./components/Layout";
+import { DemoBar, DemoLogin } from "./demo/DemoLogin";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { LiveProvider } from "./lib/live";
 import { refreshSubscription } from "./lib/push";
@@ -26,7 +27,8 @@ import { Users } from "./pages/admin/Users";
 function ServiceWorkerLinks() {
   const navigate = useNavigate();
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    // The demo runs in a sandboxed frame, where even reading navigator.serviceWorker throws.
+    if (import.meta.env.VITE_DEMO || !("serviceWorker" in navigator)) return;
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type === "navigate" && typeof e.data.url === "string") navigate(e.data.url);
     };
@@ -115,7 +117,7 @@ function Gate() {
   if (!session) {
     return (
       <Routes>
-        <Route path="*" element={<Login />} />
+        <Route path="*" element={import.meta.env.VITE_DEMO ? <DemoLogin /> : <Login />} />
       </Routes>
     );
   }
@@ -133,13 +135,16 @@ export function App() {
       </div>
     );
   }
+  // The demo keeps the page address to itself: it runs inside another page.
+  const Router = import.meta.env.VITE_DEMO ? MemoryRouter : BrowserRouter;
   return (
-    <BrowserRouter>
+    <Router>
       <ToastProvider>
         <AuthProvider>
+          {import.meta.env.VITE_DEMO ? <DemoBar /> : null}
           <Gate />
         </AuthProvider>
       </ToastProvider>
-    </BrowserRouter>
+    </Router>
   );
 }

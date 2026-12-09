@@ -15,6 +15,7 @@ const PUSH_TEXT: Record<PushState, string> = {
   unsupported: "This browser cannot show notifications. You will still get emails.",
   "not-configured": "Notifications have not been set up for this app yet. You will still get emails.",
   "ios-install": "",
+  demo: "In the live app, this turns on notifications on this phone or laptop. They are switched off in the demo; emails are too.",
 };
 
 export function Account() {

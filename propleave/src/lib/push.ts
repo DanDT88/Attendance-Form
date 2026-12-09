@@ -11,7 +11,8 @@ export type PushState =
   | "not-configured" // the app was built without a VAPID key
   | "denied" // the person blocked notifications for this site
   | "off"
-  | "on";
+  | "on"
+  | "demo"; // the in-browser demo, which has no service worker
 
 export function isIos() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -32,6 +33,7 @@ async function registration() {
 }
 
 export async function pushState(): Promise<PushState> {
+  if (import.meta.env.VITE_DEMO) return "demo";
   if (isIos() && !isStandalone()) return "ios-install";
   if (!supported()) return "unsupported";
   if (!vapidKey) return "not-configured";
@@ -80,7 +82,7 @@ export async function disablePush(): Promise<PushState> {
 
 /** Stops push to this device, e.g. before someone else signs in on it. */
 export async function removeThisDevice() {
-  if (!supported()) return;
+  if (import.meta.env.VITE_DEMO || !supported()) return;
   const sub = await (await registration()).pushManager.getSubscription();
   if (!sub) return;
   await supabase.rpc("remove_push_subscription", { p_endpoint: sub.endpoint });
@@ -89,7 +91,7 @@ export async function removeThisDevice() {
 
 /** Keeps the database's copy of this device's subscription current. */
 export async function refreshSubscription() {
-  if (!supported() || !vapidKey || Notification.permission !== "granted") return;
+  if (import.meta.env.VITE_DEMO || !supported() || !vapidKey || Notification.permission !== "granted") return;
   const sub = await (await registration()).pushManager.getSubscription();
   if (sub) await save(sub);
 }
