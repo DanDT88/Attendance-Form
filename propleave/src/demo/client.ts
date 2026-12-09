@@ -30,7 +30,9 @@ const authListeners = new Set<AuthListener>();
 
 /** Resolves once the database is built and filled with the demo people. */
 export const demoReady: Promise<void> = (async () => {
-  const { db, fns } = await createDb();
+  // The demo build packs PGlite's files into the page's scripts; tests load them from disk.
+  const fsBundle = import.meta.env.VITE_DEMO ? await (await import("./fsBundle")).loadFsBundle() : undefined;
+  const { db, fns } = await createDb({ fsBundle });
   const files = new Map<string, Blob>();
   const accounts = await seed(db, fns, files);
   state = { db, fns, files, accounts };

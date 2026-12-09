@@ -42,8 +42,9 @@ export function asApiError(error: unknown) {
   return { message: e?.message ?? "Something went wrong.", code: e?.code ?? "", details: e?.detail ?? null, hint: e?.hint ?? null };
 }
 
-export async function createDb(): Promise<{ db: Db; fns: Map<string, FnInfo> }> {
+export async function createDb(options: { fsBundle?: Blob } = {}): Promise<{ db: Db; fns: Map<string, FnInfo> }> {
   const db = await PGlite.create({
+    fsBundle: options.fsBundle,
     parsers: {
       [types.NUMERIC]: (v: string) => Number(v),
       [types.INT8]: (v: string) => Number(v),

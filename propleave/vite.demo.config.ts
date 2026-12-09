@@ -3,7 +3,9 @@
 // no outside connections. Output in dist-demo/, servable from any folder.
 //   npm run build:demo
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 
 const realClient = resolve(__dirname, "src/lib/supabase.ts");
@@ -18,6 +20,26 @@ function demoSupabase(): Plugin {
       if (!importer || !/supabase$/.test(source)) return null;
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       return resolved?.id === realClient ? demoClient : null;
+    },
+  };
+}
+
+/**
+ * PGlite's built-in files (pglite.data) as a gzipped, base64 JS module, for
+ * hosts that will not serve .data files; the raw .data asset is left out.
+ */
+function pgliteFsModule(): Plugin {
+  const id = "virtual:pglite-fs";
+  return {
+    name: "prop-leave-demo-pglite-fs",
+    resolveId: (source) => (source === id ? "\0" + id : null),
+    load(loadId) {
+      if (loadId !== "\0" + id) return null;
+      const data = readFileSync(resolve(__dirname, "node_modules/@electric-sql/pglite/dist/pglite.data"));
+      return `export default ${JSON.stringify(gzipSync(data, { level: 9 }).toString("base64"))};`;
+    },
+    generateBundle(_options, bundle) {
+      for (const name of Object.keys(bundle)) if (name.endsWith(".data")) delete bundle[name];
     },
   };
 }
@@ -42,7 +64,7 @@ function demoHead(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [demoSupabase(), demoHead(), react()],
+  plugins: [demoSupabase(), pgliteFsModule(), demoHead(), react()],
   base: "./",
   // Nothing from .env files goes into the demo.
   envPrefix: "PROP_LEAVE_DEMO_ONLY_",
