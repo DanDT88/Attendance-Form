@@ -1,0 +1,26 @@
+# Prop Leave: notes for working on the code
+
+Leave app for Propeller Centre. Vite + React 19 + TypeScript PWA in `src/`, Supabase (Postgres, Auth, Storage, Edge Functions) in `supabase/`. The rest of this repository (root HTML files, `fieldforms/`) is a separate older app: leave it alone.
+
+## Commands (run in `propleave/`)
+
+- `npx supabase start`, then `npm run local-env` (writes `.env.local` and `supabase/functions/.env`, both git-ignored), then `npm run demo-data`, then `npm run dev`.
+- `npm test`: vitest against the running local Supabase (`tests/global-setup.ts` reads keys from `npx supabase status -o env`). Files run one at a time.
+- `npm run typecheck` / `npm run build`.
+- `npx supabase db reset` reapplies all migrations locally (it wipes the data, so run `npm run demo-data` again after).
+
+## Rules of the codebase
+
+- **Business rules live in SQL.** The browser calls RPCs (`src/lib/api.ts`). Balances, half days, overlaps, notification text and permissions are all in `supabase/migrations/`. Do not duplicate them in React. Show what the RPC returns.
+- **Migrations are append-only** once pushed. Add a new timestamped file.
+- **New tables or functions need privileges and RLS set explicitly.** `20261209000500_security.sql` revokes everything from `anon`/`authenticated` and grants back per table, column and function. Supabase's default privileges grant new objects to those roles, so any new table or function must get the same treatment (revoke, grant what is needed, enable RLS, add policies). Security definer functions use `set search_path = public, pg_temp` and check the caller with `private.me()`.
+- The `private` schema is not exposed through the API. Helpers and config (`private.config`: `notify_url`, `notify_secret`) go there.
+- Dates are South African (`public.sast_today()`), and leave days are working days per `settings.working_days` minus public holidays (`public.public_holidays`).
+- Notifications: insert into `public.notifications` (via `private.notify` / `private.notify_directors`). A trigger calls the `notify` edge function through pg_net, and pg_cron retries every 5 minutes. The function sends email (Resend) and Web Push (own VAPID + aes128gcm in `_shared/webpush.ts`, no npm packages).
+- `admin-users` is the only place that touches `auth.users`. It checks the caller is an active admin.
+- **No secrets in the repo.** Keys come from env files (git-ignored) or `supabase secrets`. GitHub push protection will reject Supabase keys, including the local ones. Do not paste them into tests or docs.
+- UI copy is plain English for non-technical staff on phones: short sentences, no jargon. Mobile-first CSS in `src/styles.css`. No CSS framework.
+
+## Tests to keep green
+
+`tests/maths.test.ts` (leave maths), `tests/workflow.test.ts` (RPCs and RLS per role), `tests/webpush.test.ts` (encryption checked against `http_ece`), `tests/functions.test.ts` (edge functions end to end with a fake Resend/push server on port 54399).
