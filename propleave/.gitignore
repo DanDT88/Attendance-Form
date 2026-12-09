@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+supabase/functions/.env
+test-results/
+screenshots-local/
+*.tsbuildinfo
