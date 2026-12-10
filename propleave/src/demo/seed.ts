@@ -16,16 +16,17 @@ export interface DemoAccount {
 
 const PASSWORD = "demo-password";
 
-// carried: annual leave left over from last year. earlier: leave taken earlier this
-// year, as [days before today, length in working days]. "email" is only a key
+// earlier: annual leave taken earlier this year, as [days before today, length in
+// working days]. opening_*: sick or family leave left on 31 December, for people
+// part-way through a cycle when Prop Leave started. "email" is only a key
 // for people with a phone: they have no email address and get SMS messages.
 const PEOPLE = [
-  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", carried: 2, opening_sick: 26, earlier: [[240, 4]] },
-  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", carried: 3, earlier: [[160, 5]] },
+  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", opening_sick: 26, earlier: [[240, 4]] },
+  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", earlier: [[160, 5]] },
   { email: "admin@demo.local", full_name: "Sam Admin", role: "admin", has_leave: false },
-  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", carried: 1, earlier: [[65, 5]] },
-  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", carried: 0.5, opening_family: 2, earlier: [[150, 5], [75, 1]] },
-  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", carried: 4.25, earlier: [[280, 5]] },
+  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", earlier: [[65, 5]] },
+  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", opening_family: 2, earlier: [[150, 5], [75, 1]] },
+  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", earlier: [[280, 5]] },
   { email: "sipho@demo.local", phone: "+27825550123", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
 ] as const;
 
@@ -96,7 +97,7 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
     ]);
     const id = user.rows[0].id;
     ids[p.email] = id;
-    // Long-serving staff come in with last year's leftover annual leave, as at 31 December.
+    // People with sick or family leave already used came in with balances as at 31 December.
     const start = "started_days_ago" in p ? await workingDay(addDays(today, -p.started_days_ago), 1) : "2021-03-01";
     await db.query(
       `insert into public.profiles (id, email, phone, full_name, role, job_title, has_leave, start_date, opening_date,
@@ -111,8 +112,8 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
         "job_title" in p ? p.job_title : null,
         String("has_leave" in p ? p.has_leave : true),
         start,
-        "carried" in p ? lastYearEnd : start,
-        "carried" in p ? p.carried : 0,
+        "opening_sick" in p || "opening_family" in p ? lastYearEnd : start,
+        0,
         "opening_family" in p ? p.opening_family : null,
         "opening_sick" in p ? p.opening_sick : null,
       ],
@@ -141,12 +142,16 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
   const call = (email: string, name: string, args: Record<string, unknown>) =>
     asUser(db, ids[email], (tx) => callFunction(tx, fns, name, args)) as Promise<unknown>;
 
+  // Annual leave cannot run over New Year, so it ends by 31 December.
+  const inYear = async (start: string, end: string) =>
+    end.slice(0, 4) === start.slice(0, 4) ? end : workingDay(`${start.slice(0, 4)}-12-31`, -1);
+
   // Lerato: annual leave in three weeks, waiting for a director.
   const next = await workingDay(addDays(today, 21), 1);
   await call("lerato@demo.local", "request_leave", {
     p_leave_type: "annual",
     p_start_date: next,
-    p_end_date: await workingDay(addDays(next, 4), -1),
+    p_end_date: await inYear(next, await workingDay(addDays(next, 4), -1)),
     p_reason: "Family holiday in Durban",
   });
 
@@ -165,7 +170,7 @@ export async function seed(db: Db, fns: Parameters<typeof callFunction>[1], file
   const aishaId = await call("aisha@demo.local", "request_leave", {
     p_leave_type: "annual",
     p_start_date: later,
-    p_end_date: await workingDay(addDays(later, 1), 1),
+    p_end_date: await inYear(later, await workingDay(addDays(later, 1), 1)),
   });
   await call("thandi@demo.local", "decide_leave", { p_id: aishaId, p_approve: true, p_note: "Enjoy!" });
 

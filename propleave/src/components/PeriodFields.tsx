@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { previewLeave, type Period } from "../lib/api";
-import { addDaysIso, formatDate, formatDays, formatNumber, TYPE_LABEL } from "../lib/format";
+import { addDaysIso, formatDate, formatDays, formatNumber, todayIso, TYPE_LABEL } from "../lib/format";
 import type { LeaveType, Preview } from "../lib/types";
 import { Segmented } from "./Bits";
 
@@ -72,6 +72,9 @@ export function PeriodFields({
   }
 
   const afterThis = preview?.ok && preview.available !== null ? preview.available - (preview.pending ?? 0) - (preview.days ?? 0) : null;
+  // Annual leave in another year comes out of that year's days.
+  const thisYear = Number(todayIso().slice(0, 4));
+  const otherYear = preview?.year && preview.year !== thisYear ? preview.year : null;
 
   return (
     <div className="period">
@@ -155,13 +158,19 @@ export function PeriodFields({
             ) : null}
             {preview.available !== null ? (
               <div className="small">
-                {TYPE_LABEL[type]} left: {formatNumber(preview.available)} days
+                {otherYear && otherYear > thisYear
+                  ? `${otherYear} annual leave on 1 January: ${formatNumber(preview.available)} days`
+                  : otherYear
+                    ? `${otherYear} annual leave left: ${formatNumber(preview.available)} days`
+                    : `${TYPE_LABEL[type]} left: ${formatNumber(preview.available)} days`}
                 {preview.pending ? `, ${formatNumber(preview.pending)} already pending` : ""}
               </div>
             ) : null}
             {afterThis !== null && afterThis < 0 && type !== "sick" ? (
               <div className="small warn-text">
-                This is more than you have left. A director can still approve it.
+                {otherYear && otherYear > thisYear
+                  ? "This is more than you will have on 1 January. A director can still approve it."
+                  : "This is more than you have left. A director can still approve it."}
               </div>
             ) : null}
           </>

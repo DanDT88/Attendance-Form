@@ -7,7 +7,7 @@ import { PageHeader } from "../components/Layout";
 import { RequestList } from "../components/RequestList";
 import { listRequests, teamOverview } from "../lib/api";
 import { useMe } from "../lib/auth";
-import { formatDays, formatNumber, periodLabel, TYPE_LABEL } from "../lib/format";
+import { formatDays, formatNumber, periodLabel, todayIso, TYPE_LABEL } from "../lib/format";
 import { useLive } from "../lib/live";
 import type { LeaveRow, TeamRow } from "../lib/types";
 import { useAsync } from "../lib/useAsync";
@@ -15,10 +15,20 @@ import { useAsync } from "../lib/useAsync";
 function available(team: TeamRow[] | undefined, r: LeaveRow) {
   const t = team?.find((x) => x.user_id === r.user_id);
   if (!t) return null;
-  const left = r.leave_type === "annual" ? t.annual_available : r.leave_type === "family" ? t.family_available : t.sick_available;
-  const waiting = r.leave_type === "annual" ? t.annual_pending : r.leave_type === "family" ? t.family_pending : 0;
+  if (r.leave_type === "annual") {
+    // Annual leave comes out of the days of the year it is in.
+    const thisYear = Number(todayIso().slice(0, 4));
+    const year = Number(r.start_date.slice(0, 4));
+    if (year === thisYear) return { left: t.annual_available, others: Math.max(0, t.annual_pending - r.days), year: null };
+    if (year === thisYear + 1) {
+      return { left: t.annual_next_available, others: Math.max(0, t.annual_next_pending - r.days), year };
+    }
+    return null;
+  }
+  const left = r.leave_type === "family" ? t.family_available : t.sick_available;
+  const waiting = r.leave_type === "family" ? t.family_pending : 0;
   // Days asked for in this person's other requests that are still waiting.
-  return { left, others: Math.max(0, waiting - r.days) };
+  return { left, others: Math.max(0, waiting - r.days), year: null };
 }
 
 export function Approvals() {
@@ -59,7 +69,9 @@ export function Approvals() {
                     {r.reason ? <div className="approval-reason">“{r.reason}”</div> : null}
                     {bal ? (
                       <div className={bal.left - r.days < 0 ? "approval-left warn-text" : "approval-left"}>
-                        Has {formatNumber(bal.left)} days left
+                        {bal.year
+                          ? `Has ${formatNumber(bal.left)} days of ${bal.year} leave on 1 January`
+                          : `Has ${formatNumber(bal.left)} days left`}
                         {bal.left - r.days < 0 ? " – not enough" : ""}
                         {bal.others > 0 ? ` · ${formatDays(bal.others)} more waiting in other requests` : ""}
                       </div>

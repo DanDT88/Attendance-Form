@@ -112,7 +112,7 @@ export function CancelDialog({
   );
 }
 
-/** Add or take away days, e.g. carried-over leave or a correction. */
+/** Add or take away days, e.g. an extra day agreed by the directors or a correction. */
 export function AdjustDialog({
   userId,
   name,
@@ -192,7 +192,7 @@ export function AdjustDialog({
             required
             maxLength={500}
             value={reason}
-            placeholder="e.g. Carried over from last year"
+            placeholder="e.g. Extra day agreed by the directors"
             onChange={(e) => setReason(e.target.value)}
           />
         </label>

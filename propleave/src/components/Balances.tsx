@@ -5,14 +5,14 @@ const ORDER: LeaveType[] = ["annual", "family", "sick"];
 const CARD_LABEL: Record<LeaveType, string> = { annual: "Annual", family: "Family resp.", sick: "Sick" };
 
 /**
- * Annual leave as a sum, e.g. "12 months × 1.25 = 15 + 3 carried over from
- * 2025 − 7 taken or booked = 11 days left".
+ * Annual leave as a sum, e.g. "12 months × 1.25 = 15 − 7 taken or booked =
+ * 8 days left". Each year starts again: nothing carries over.
  */
 export function AnnualSum({ b }: { b: Balance }) {
   if (b.months_credited === null || b.accrual_per_month === null || !b.period_end) return null;
   const year = Number(b.period_end.slice(0, 4));
-  const openedThisYear = b.period_start !== `${year}-01-01`;
-  const carried = b.carried_over ?? 0;
+  const brought = b.brought_in ?? 0;
+  const later = b.booked_later ?? 0;
   const adjusted = b.adjusted ?? 0;
   const terms: string[] = [];
   const add = (n: number, text: string) => {
@@ -24,15 +24,17 @@ export function AnnualSum({ b }: { b: Balance }) {
       `${b.months_credited} ${b.months_credited === 1 ? "month" : "months"} × ${formatNumber(b.accrual_per_month)} = ${formatNumber(b.credited)}`,
     );
   }
-  if (carried !== 0) {
-    add(carried, openedThisYear ? `brought in on ${formatDate(b.period_start, { weekday: false })}` : `carried over from ${year - 1}`);
-  }
+  if (brought !== 0) add(brought, `brought in on ${formatDate(b.period_start, { weekday: false })}`);
   if (adjusted !== 0) add(adjusted, "adjusted");
   if (b.taken > 0) add(-b.taken, "taken or booked");
   return (
     <p className="annual-sum">
       <strong>Annual leave in {year}:</strong> {terms.length ? terms.join(" ") : "0"} = {formatDays(b.available)} left.{" "}
-      {formatNumber(b.accrual_per_month)} days are added on the 1st of every month.
+      {formatNumber(b.accrual_per_month)} days are added on the 1st of every month. Use them by 31 December: annual
+      leave starts again on 1 January.
+      {later > 0
+        ? ` ${formatDays(later)} booked after ${year} ${later === 1 ? "comes" : "come"} out of next year's leave.`
+        : null}
     </p>
   );
 }
@@ -75,7 +77,7 @@ export function BalanceExplainer({ balances }: { balances: Balance[] }) {
           <li>
             <strong>Annual leave</strong>: {formatNumber(annual.accrual_per_month)} days for every month of the year, added
             on the 1st of the month, so {formatNumber((annual.accrual_per_month ?? 0) * 12)} days by December. Days you do
-            not use carry over to the next year.
+            not use by 31 December are not carried over: on 1 January you start again.
           </li>
         ) : null}
         {family ? (

@@ -41,7 +41,19 @@ async function notificationsFor(user: TestUser, requestId: string) {
   );
 }
 
-async function balance(user: TestUser, type: string) {
+/**
+ * A balance as the app shows it, or with leaveDay the balance that leave on
+ * that day comes out of (annual leave is counted per year).
+ */
+async function balance(user: TestUser, type: string, leaveDay?: string) {
+  if (leaveDay) {
+    const [row] = await sql<{ available: string; pending: string }>(
+      `select available::text, pending::text from private.balances($1, private.balance_date($2))
+        where leave_type = $3::leave_type`,
+      [user.id, leaveDay, type],
+    );
+    return { leave_type: type, available: Number(row.available), pending: Number(row.pending) };
+  }
   const { data, error } = await user.client.rpc("get_balances");
   if (error) throw error;
   return (data as { leave_type: string; available: number; pending: number }[]).find(
@@ -77,7 +89,7 @@ describe("requesting and approving leave", () => {
   });
 
   it("sends a request to both directors", async () => {
-    const before = await balance(employee, "annual");
+    const before = await balance(employee, "annual", week);
     const result = await employee.client.rpc("request_leave", {
       p_leave_type: "annual",
       p_start_date: week,
@@ -87,7 +99,7 @@ describe("requesting and approving leave", () => {
     expect(result.error).toBeNull();
     requestId = result.data;
 
-    const after = await balance(employee, "annual");
+    const after = await balance(employee, "annual", week);
     expect(after.available).toBe(before.available);
     expect(after.pending).toBe(5);
 
@@ -96,6 +108,12 @@ describe("requesting and approving leave", () => {
       expect(n.kind).toBe("request_submitted");
       expect(n.title).toBe("Leave request from Emma Employee");
       expect(n.body).toMatch(/asked for annual leave: .* \(5 days\)\.\nReason: Family holiday/);
+      const year = Number(week.slice(0, 4));
+      expect(n.body).toMatch(
+        year > Number(today().slice(0, 4))
+          ? new RegExp(`\\nAvailable before this request: .* of their ${year} leave, as at 1 January\\.$`)
+          : /\nAvailable before this request: [^\n]* days?\.$/,
+      );
     }
     expect(await notificationsFor(employee, requestId)).toHaveLength(0);
   });
@@ -207,7 +225,7 @@ describe("requesting and approving leave", () => {
   });
 
   it("lets a director approve, and tells the employee", async () => {
-    const before = await balance(employee, "annual");
+    const before = await balance(employee, "annual", week);
     const result = await director.client.rpc("decide_leave", {
       p_id: requestId,
       p_approve: true,
@@ -215,7 +233,7 @@ describe("requesting and approving leave", () => {
     });
     expect(result.error).toBeNull();
 
-    const after = await balance(employee, "annual");
+    const after = await balance(employee, "annual", week);
     expect(after.available).toBe(before.available - 5);
     const [n] = await notificationsFor(employee, requestId);
     expect(n.kind).toBe("request_approved");
@@ -267,7 +285,68 @@ describe("requesting and approving leave", () => {
     const [, cancelled] = await notificationsFor(director, requestId);
     expect(cancelled.kind).toBe("request_cancelled");
     expect(cancelled.body).toMatch(/Emma Employee cancelled their approved annual leave/);
-    expect((await balance(employee, "annual")).pending).toBe(0.5); // the morning off is still pending
+    expect((await balance(employee, "annual", week2)).pending).toBe(0.5); // the morning off is still pending
+  });
+});
+
+describe("annual leave by year", () => {
+  const thisYear = Number(today().slice(0, 4));
+
+  /** The last working day of this year and the first of next year. */
+  async function newYear() {
+    const [row] = await sql<{ last: string; first: string }>(
+      `select
+         (select max(d)::date from generate_series(make_date($1, 12, 20), make_date($1, 12, 31), interval '1 day') d
+           where public.is_working_day(d::date))::text as last,
+         (select min(d)::date from generate_series(make_date($1 + 1, 1, 1), make_date($1 + 1, 1, 10), interval '1 day') d
+           where public.is_working_day(d::date))::text as first`,
+      [thisYear],
+    );
+    return row;
+  }
+
+  it("asks for leave over New Year to be booked as two requests", async () => {
+    const { last, first } = await newYear();
+    const result = await colleague.client.rpc("request_leave", {
+      p_leave_type: "annual",
+      p_start_date: last,
+      p_end_date: first,
+    });
+    expect(messageOf(result)).toMatch(/book this as two requests: one that ends by 31 December and one that starts in January/);
+    const preview = await colleague.client.rpc("preview_leave", {
+      p_leave_type: "annual",
+      p_start_date: last,
+      p_end_date: first,
+    });
+    expect(preview.data).toMatchObject({ ok: false, year: thisYear });
+
+    // Family responsibility leave runs on its own cycle, so it may cross New Year.
+    const family = await colleague.client.rpc("preview_leave", {
+      p_leave_type: "family",
+      p_start_date: last,
+      p_end_date: first,
+    });
+    expect(family.data.message ?? "").not.toMatch(/two requests/);
+  });
+
+  it("shows next year's leave for a request in next year", async () => {
+    const { first: day } = await newYear();
+    const preview = await employee.client.rpc("preview_leave", {
+      p_leave_type: "annual",
+      p_start_date: day,
+      p_end_date: day,
+    });
+    const jan = await balance(employee, "annual", day);
+    expect(preview.data).toMatchObject({
+      year: thisYear + 1,
+      balance_on: `${thisYear + 1}-01-01`,
+      available: jan.available,
+      pending: jan.pending,
+    });
+
+    const team = await director.client.rpc("team_overview");
+    const emma = team.data.find((t: { user_id: string }) => t.user_id === employee.id);
+    expect(emma).toMatchObject({ annual_next_available: jan.available, annual_next_pending: jan.pending });
   });
 });
 

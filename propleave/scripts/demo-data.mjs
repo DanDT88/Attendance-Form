@@ -36,17 +36,18 @@ async function workingDay(from, step) {
   }
 }
 
-// carried: annual leave left over from last year (as at 31 December). earlier:
-// annual leave taken earlier this year, as [days before today, working days].
+// earlier: annual leave taken earlier this year, as [days before today, working
+// days]. opening_*: sick or family leave left on 31 December, for people part-way
+// through a cycle when Prop Leave started.
 // Sipho has no email address: he signs in with his cellphone number and gets SMS
 // messages ("email" is only a key here).
 const people = [
   { email: "admin@demo.local", full_name: "Sam Admin", role: "admin", has_leave: false },
-  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", carried: 3, earlier: [[160, 5]] },
-  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", carried: 1, earlier: [[65, 5]] },
-  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", carried: 2, opening_sick: 26, earlier: [[240, 4]] },
-  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", carried: 0.5, opening_family: 2, earlier: [[150, 5], [75, 1]] },
-  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", carried: 4.25, earlier: [[280, 5]] },
+  { email: "thandi@demo.local", full_name: "Thandi Mokoena", role: "director", job_title: "Director", earlier: [[160, 5]] },
+  { email: "pieter@demo.local", full_name: "Pieter van Wyk", role: "director", job_title: "Director", earlier: [[65, 5]] },
+  { email: "lerato@demo.local", full_name: "Lerato Dlamini", job_title: "Receptionist", opening_sick: 26, earlier: [[240, 4]] },
+  { email: "johan@demo.local", full_name: "Johan Botha", job_title: "Technician", opening_family: 2, earlier: [[150, 5], [75, 1]] },
+  { email: "aisha@demo.local", full_name: "Aisha Patel", job_title: "Bookkeeper", earlier: [[280, 5]] },
   { email: "sipho@demo.local", phone: "+27825550123", full_name: "Sipho Nkosi", job_title: "Technician", started_days_ago: 128 },
 ];
 // The stand-in login email for a cellphone number, as in supabase/functions/_shared/phone.ts.
@@ -76,8 +77,8 @@ for (const p of people) {
       job_title: p.job_title ?? null,
       has_leave: p.has_leave ?? true,
       start_date: start,
-      opening_date: p.carried !== undefined ? addDays(`${today.slice(0, 4)}-01-01`, -1) : start,
-      opening_annual: p.carried ?? 0,
+      opening_date: p.opening_sick !== undefined || p.opening_family !== undefined ? addDays(`${today.slice(0, 4)}-01-01`, -1) : start,
+      opening_annual: 0,
       opening_family: p.opening_family ?? null,
       opening_sick: p.opening_sick ?? null,
     });
@@ -126,12 +127,16 @@ async function call(email, fn, args) {
   return data;
 }
 
+// Annual leave cannot run over New Year, so it ends by 31 December.
+const inYear = async (start, end) =>
+  end.slice(0, 4) === start.slice(0, 4) ? end : workingDay(`${start.slice(0, 4)}-12-31`, -1);
+
 // Lerato: annual leave next month, pending.
 const next = await workingDay(addDays(today, 21), 1);
 await call("lerato@demo.local", "request_leave", {
   p_leave_type: "annual",
   p_start_date: next,
-  p_end_date: await workingDay(addDays(next, 4), -1),
+  p_end_date: await inYear(next, await workingDay(addDays(next, 4), -1)),
   p_reason: "Family holiday in Durban",
 });
 
@@ -150,7 +155,7 @@ const later = await workingDay(addDays(today, 10), 1);
 const aishaId = await call("aisha@demo.local", "request_leave", {
   p_leave_type: "annual",
   p_start_date: later,
-  p_end_date: await workingDay(addDays(later, 1), 1),
+  p_end_date: await inYear(later, await workingDay(addDays(later, 1), 1)),
 });
 await call("thandi@demo.local", "decide_leave", { p_id: aishaId, p_approve: true, p_note: "Enjoy!" });
 

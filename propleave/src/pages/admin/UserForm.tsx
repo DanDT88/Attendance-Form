@@ -332,8 +332,8 @@ export function UserForm() {
                 </div>
                 <p className="hint">
                   Days they have left at the end of that date. From the next month, annual leave grows on the 1st of every
-                  month (1.25 days for 15 a year). Leave family responsibility or sick empty if they have the full amount
-                  for their current cycle.
+                  month (1.25 days for 15 a year), and on 1 January it starts again: unused days are not carried over.
+                  Leave family responsibility or sick empty if they have the full amount for their current cycle.
                 </p>
               </div>
             ) : null}

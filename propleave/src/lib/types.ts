@@ -30,12 +30,14 @@ export interface Balance {
   period_start: string;
   period_end: string | null;
   accrual_per_month: number | null;
-  /** Annual only: what they had when this year began (or on the opening date, if that is this year). */
-  carried_over: number | null;
+  /** Annual only: the opening balance entered for someone who already worked here, if its date is this year (else 0). */
+  brought_in: number | null;
   /** Annual only: months of this year counted so far, the current one included. */
   months_credited: number | null;
   /** Annual only: directors' adjustments this year. */
   adjusted: number | null;
+  /** Annual only: leave approved or waiting in later years, which comes out of those years' days. */
+  booked_later: number | null;
 }
 
 export interface LeaveRow {
@@ -91,6 +93,9 @@ export interface TeamRow {
   start_date: string;
   annual_available: number;
   annual_pending: number;
+  /** Next year's annual leave as at 1 January, for requests in next year. */
+  annual_next_available: number;
+  annual_next_pending: number;
   family_available: number;
   family_pending: number;
   sick_available: number;
@@ -126,6 +131,9 @@ export interface Preview {
   holidays: { day: string; name: string }[];
   available: number | null;
   pending: number | null;
+  /** Annual only: the year the leave is in, and the day its balance is read on (today, or 1 January for a later year). */
+  year?: number;
+  balance_on?: string;
 }
 
 export interface Settings {
